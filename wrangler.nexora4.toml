@@ -1,4 +1,4 @@
 name = "nexora4"
 main = "worker.js"
-compatibility_date = "2026-12-1"
+compatibility_date = "2026-11-30"
 keep_vars = true
