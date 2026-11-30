@@ -17,8 +17,8 @@ import { DurableObject } from "cloudflare:workers";
 
 /* ============================== 設定 ============================== */
 
-const NEXORA_VERSION = "3.6.2";
-const NX_CACHE_NAME = "nexora-static-v3.6.2";
+const NEXORA_VERSION = "3.7.0";
+const NX_CACHE_NAME = "nexora-static-v3.7.0";
 
 // URL の難読化に使うキー。好きな文字列に変えてよい（変えると、保存済みのブックマークや履歴のURLは開けなくなる）
 // ※これは「見た目を読めなくする」ための難読化で、暗号ではない。クライアントに配る JS にも含まれる
@@ -4666,11 +4666,22 @@ openBtn.addEventListener("click",function(e){
 urlIn.addEventListener("blur",function(){setTimeout(function(){updateBar(true)},0)});
 setInterval(function(){updateBar()},1000);
 
+/* ---------- ブックマーク ---------- */
+function bmList(){try{var l=JSON.parse(localStorage.getItem("__nx_bm")||"[]");if(Array.isArray(l))return l.filter(function(x){return x&&http(x.url)})}catch(e){}return []}
+function bmSave(l){try{localStorage.setItem("__nx_bm",JSON.stringify(l.slice(0,200)))}catch(e){toast("保存できませんでした")}}
+function bmKey(u){return clean(u).split("#")[0]}
+function bmFind(l,u){var k=bmKey(u);for(var i=0;i<l.length;i++)if(bmKey(l[i].url)===k)return i;return -1}
+function renderBm(){var e=active&&cur(active),valid=!!(e&&http(e.url)),b=$("m-bm"),tx=$("m-bm-tx");var on=valid&&bmFind(bmList(),e.url)>=0;if(b){b.disabled=!valid;b.classList.toggle("on",!!on)}if(tx)tx.textContent=on?"ブックマークを解除":"ブックマークに追加"}
+function bmToggle(){var t=active,e=t&&cur(t);if(!e||!http(e.url)){toast("サイトを開いてから登録してください");return}var l=bmList(),i=bmFind(l,e.url);if(i>=0){l.splice(i,1);bmSave(l);toast("ブックマークを解除しました")}else{l.unshift({url:clean(e.url),title:String(t.title||"").slice(0,80),t:Date.now()});bmSave(l);toast("ブックマークに追加しました")}renderBm()}
+function showBookmarks(){var l=bmList();menu.hidden=true;hmenu.textContent="";if(!l.length){var p=document.createElement("div");p.className="mi";p.textContent="ブックマークはまだありません";hmenu.appendChild(p)}l.forEach(function(b){var row=document.createElement("div");row.className="mi";row.setAttribute("role","button");row.tabIndex=0;var tx=document.createElement("span");tx.className="tx";var s1=document.createElement("span");s1.textContent=b.title||hostOf(b.url).replace(/^www\./,"" );var s2=document.createElement("small");s2.textContent=b.url;tx.appendChild(s1);tx.appendChild(s2);var x=document.createElement("span");x.className="bm-x";x.innerHTML=ICON_X;x.setAttribute("aria-label","削除");row.appendChild(tx);row.appendChild(x);x.addEventListener("click",function(ev){ev.stopPropagation();var cl=bmList(),i=bmFind(cl,b.url);if(i>=0){cl.splice(i,1);bmSave(cl)}row.remove();renderBm()});row.addEventListener("click",function(){hmenu.hidden=true;if(active)navigate(active,b.url)});hmenu.appendChild(row)});hmenu.hidden=false;var r=$("more").getBoundingClientRect();hmenu.style.left=Math.max(8,Math.min(window.innerWidth-hmenu.offsetWidth-8,r.right-hmenu.offsetWidth))+"px";hmenu.style.bottom=(window.innerHeight-r.top+8)+"px"}
+$("m-bm").addEventListener("click",bmToggle);
+$("m-bmlist").addEventListener("click",function(){setTimeout(showBookmarks,30)});
+
 /* ---------- menu / history popup / tab sheet ---------- */
 var menu=$("menu"),hmenu=$("hmenu"),sheet=$("sheet"),sheetbg=$("sheetbg");
 function hidePopups(){menu.hidden=true;hmenu.hidden=true}
 function showMenu(){
-  hmenu.hidden=true;renderLite();renderRw();
+  hmenu.hidden=true;renderLite();renderRw();renderBm();
   var r=$("more").getBoundingClientRect();
   menu.hidden=false;
   menu.style.right=Math.max(8,window.innerWidth-r.right)+"px";
@@ -4974,6 +4985,7 @@ svg{display:block;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:
 .m-setting .mi[aria-checked="true"] .m-switch{background:#7657df;border-color:#9a82ff}
 .m-setting .mi[aria-checked="true"] .m-switch i{transform:translateX(15px);background:#fff}
 .m-setting-note{display:block;padding:0 12px 4px 40px;color:var(--dim);font-size:10.5px;line-height:1.35}
+#m-bm.on svg{fill:currentColor}.bm-x{flex:none;width:26px;height:26px;display:grid;place-items:center;border-radius:50%;opacity:.6;cursor:pointer}.bm-x:hover{background:rgba(255,255,255,.14);opacity:1}.bm-x svg{width:11px;height:11px;stroke-width:2.6}
 .msep{height:1px;margin:5px 8px;background:var(--line)}
 /* ---- tab sheet ---- */
 #sheetbg{position:fixed;inset:0;z-index:40;background:rgba(5,4,16,.55);opacity:0;transition:opacity .2s}
@@ -5046,6 +5058,8 @@ svg{display:block;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:
     <button class="mi" id="m-dup" type="button"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/></svg>タブを複製</button>
     <button class="mi" id="m-copy" type="button"><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>URLをコピー</button>
     <button class="mi" id="m-closeothers" type="button"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>他のタブを閉じる</button>
+    <button class="mi" id="m-bm" type="button"><svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z"/></svg><span id="m-bm-tx">ブックマークに追加</span></button>
+    <button class="mi" id="m-bmlist" type="button"><svg viewBox="0 0 24 24"><path d="M7 4h10a1 1 0 0 1 1 1v15l-6-3.6L6 20V5a1 1 0 0 1 1-1z"/></svg>ブックマーク一覧</button>
     <div class="msep"></div>
     <button class="mi" id="eruda" type="button"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5 5L4 17l3 3 5.7-5.7a4 4 0 0 0 5-5l-2.7 2.7-2.3-.7-.7-2.3z"/></svg>Eruda コンソール</button>
     <button class="mi" id="debug" type="button"><svg viewBox="0 0 24 24"><path d="M3 12h4l2.5-7 5 14 2.5-7h4"/></svg>Debug Panel</button>
@@ -5381,6 +5395,7 @@ ${framed ? "" : DEBUG_UI_HTML}
 <a class="q" href="${link("https://soraraw.net")}">まんがraw</a>
 <a class="q" href="${link("https://yahoo.co.jp")}">Yahoo</a>
 </div>
+<div class="rec" id="bm" style="display:none"><h2>ブックマーク</h2><ul id="bml"></ul></div>
 <div class="rec" id="hist" style="display:none">
 <p style="text-align:center"><button id="hbtn" type="button" style="background:none;border:1px solid rgba(255,255,255,.2);color:#a0a0c0;border-radius:50px;padding:8px 18px;font-size:.85rem;cursor:pointer">最近開いたサイトを表示</button></p>
 <ul id="histl" style="display:none;margin-top:14px"></ul>
@@ -5400,6 +5415,7 @@ ${framed ? "" : DEBUG_UI_HTML}
 <div class="nx-log-body">
 <h3>2026年11月</h3>
 <dl>
+<dt>v3.7.0</dt><dd>ブックマークを追加。メニューから追加・解除・一覧表示ができ、ホームにも登録済みサイトを表示</dd>
 <dt>v3.6.2</dt><dd>コミュニティのログインが毎回切れる問題を修正。ログイン情報を端末に保存するようにした。説明文を簡潔に変更</dd>
 <dt>v3.6.1</dt><dd>ホームのコミュニティを独立したパネルに変更</dd>
 <dt>v3.6.0</dt><dd>コミュニティをv3に更新。画像・音声・動画をR2ではなくDurable ObjectのSQLiteへ1MiB単位で保存。R2バケット設定を不要化。投稿上限・ファイル容量制限を調整。本人削除の識別子を固定し、合言葉は10文字以上・ログイン情報はタブのセッション内のみ保存</dd>
@@ -5534,6 +5550,7 @@ function isUrl(s){s=(s||'').trim();if(!s)return false;var l=s.toLowerCase();if(l
 function save(u){try{var h=JSON.parse(localStorage.getItem('__nx_hist')||'[]');h=h.filter(function(x){return x!==u});h.unshift(u);localStorage.setItem('__nx_hist',JSON.stringify(h.slice(0,8)))}catch(e){}}
 function go(v){var t=(v||'').trim();if(!t)return;var u;if(isUrl(t)){var l=t.toLowerCase();u=(l.indexOf('http://')===0||l.indexOf('https://')===0)?t:'https://'+t;save(u)}else{u=SEARCH_BASE+encodeURIComponent(t)}try{localStorage.setItem('__nx_last_session',u)}catch(e){}try{document.getElementById('target').blur()}catch(e){}location.href=nxWrapUrl('',u)}
 (function(){try{var last=localStorage.getItem('__nx_last_session');if(!last)return;var box=document.getElementById('nx-session'),lab=document.getElementById('nx-session-label'),btn=document.getElementById('nx-session-restore');box.style.display='block';var dn=last;try{dn=new URL(last).hostname}catch(e){}lab.textContent=dn;btn.addEventListener('click',function(){location.href=nxWrapUrl('',last)});}catch(e){}})();
+(function(){try{var l=JSON.parse(localStorage.getItem('__nx_bm')||'[]');if(!l.length)return;var ul=document.getElementById('bml');l.slice(0,30).forEach(function(b){if(!b||!/^https?:/i.test(b.url))return;var li=document.createElement('li'),a=document.createElement('a');a.href=nxWrapUrl('',b.url);a.textContent=b.title||b.url;li.appendChild(a);ul.appendChild(li)});if(ul.children.length)document.getElementById('bm').style.display=''}catch(e){}})();
 document.getElementById('form').addEventListener('submit',function(e){e.preventDefault();go(document.getElementById('target').value)});
 /* 履歴は既定では表示しない（ボタンを押したときだけ、その場で作って見せる） */
 (function(){try{var h=JSON.parse(localStorage.getItem('__nx_hist')||'[]');if(!h.length)return;document.getElementById('hist').style.display='';
