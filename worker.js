@@ -19,8 +19,6 @@
  *   /_nx/foamia-api/    foamia-ai への全通信（/__chat, /__ai, /__ctl, /__account, WS）の中継
  */
 
-import { DurableObject } from "cloudflare:workers";
-
 /* ============================== 設定 ============================== */
 
 const NEXORA_VERSION = "4.0.1";
@@ -42,12 +40,8 @@ const PAGE_PREFIX = "/-----";
 const RW_PREFIX = "/~/";
 const P_RWJS = ROUTE + "/rw.js";
 
-// コミュニティ(共有チャット)。チャット本体を置く Worker(ハブ)のオリジン。末尾にスラッシュは付けない。
-// 3.8.1: 画面上のコミュニティ導線は Foamia Chat へ統合されたため、/_nx/community は Foamia の同意入口へ転送する。
-// サーバー側のデータ(ChatRoom の履歴・投稿・メディア)は削除しない。API 端点(/_nx/chat /_nx/post /_nx/media)も維持する。
-// 4.0.1: 固定値をやめ、空なら「いま開いている自分のオリジン」を使う。別の Worker のハブを使いたい場合だけ
-// 環境変数 COMMUNITY_HUB（例: https://nexora.example.workers.dev）で上書きする。
-const COMMUNITY_HUB = "";
+// 旧Community URLは、既存ブックマーク互換のためFoamia同意入口へ転送するだけ。
+// 旧ChatRoom・投稿・メディアAPI・保存処理は削除済み。
 const P_COMMUNITY = ROUTE + "/community";
 const P_FOAMIA = ROUTE + "/foamia";
 const P_FOAMIA_APP = ROUTE + "/foamia/app";
@@ -55,9 +49,6 @@ const P_FOAMIA_ACCOUNT = ROUTE + "/foamia/account";
 const P_FOAMIA_SW = ROUTE + "/foamia/foamia-sw.js";
 const P_FOAMIA_ASSETS = ROUTE + "/foamia-assets";
 const P_FOAMIA_API = ROUTE + "/foamia-api";
-const P_CHAT_WS = ROUTE + "/chat";
-const P_POST = ROUTE + "/post";
-const P_MEDIA = ROUTE + "/media";
 
 // Foamia Chat 8.3.27 の通信先。設定値(config.js)・コード内リテラル・実行時組み立てのすべてが
 // この中継へ向くように、配信側の書き換えと SW のフォールバックの両方を揃えてある。
@@ -74,36 +65,6 @@ const FOAMIA_STATIC_HOST = "https://foamia.web.app";
 const FOAMIA_API_DROP_RESPONSE_HEADERS =
   /^(set-cookie2?|content-length|content-encoding|transfer-encoding|connection|keep-alive|strict-transport-security|clear-site-data|cross-origin-opener-policy|cross-origin-embedder-policy|cross-origin-resource-policy|x-frame-options|content-security-policy(-report-only)?|alt-svc|expect-ct|nel|report-to|reporting-endpoints)$/i;
 
-const CHAT_MAX_HISTORY = 200;               // チャット履歴の保存件数
-const CHAT_MAX_TEXT = 500;                  // チャット1件の最大文字数
-const CHAT_MAX_NAME = 20;                   // 名前の最大文字数
-const CHAT_RATE_COUNT = 5;                  // CHAT_RATE_WINDOW_MS の間に送れるチャット数
-const CHAT_RATE_WINDOW_MS = 10000;
-const CHAT_MAX_POSTS = 100;                 // 投稿の保存件数(超えた古いものはファイルごと消える)
-const CHAT_POST_TEXT = 500;                 // 投稿の本文の最大文字数
-const CHAT_POST_INTERVAL_MS = 5000;         // 投稿の最短間隔
-const CHAT_NAME_TTL_MS = 60 * 24 * 3600 * 1000; // 60日ログインが無い名前は、他の人が使えるようになる
-const CHAT_FAIL_MAX = 8;                    // 合言葉の失敗の上限(CHAT_FAIL_WINDOW_MS の間)
-const CHAT_FAIL_WINDOW_MS = 10 * 60 * 1000;
-const MB = 1024 * 1024;
-const CHAT_CHUNK = 1024 * 1024;           // ファイルを分けて保存する単位(SQLite の1行は2MiBまでなので1MiB)
-const CHAT_MEDIA_TYPES = {
-  "image/jpeg": { kind: "image", ext: ".jpg", max: 5 * MB },
-  "image/png": { kind: "image", ext: ".png", max: 5 * MB },
-  "image/gif": { kind: "image", ext: ".gif", max: 5 * MB },
-  "image/webp": { kind: "image", ext: ".webp", max: 5 * MB },
-  "audio/mpeg": { kind: "audio", ext: ".mp3", max: 15 * MB },
-  "audio/mp4": { kind: "audio", ext: ".m4a", max: 15 * MB },
-  "audio/x-m4a": { kind: "audio", ext: ".m4a", max: 15 * MB },
-  "audio/aac": { kind: "audio", ext: ".aac", max: 15 * MB },
-  "audio/ogg": { kind: "audio", ext: ".ogg", max: 15 * MB },
-  "audio/wav": { kind: "audio", ext: ".wav", max: 15 * MB },
-  "audio/x-wav": { kind: "audio", ext: ".wav", max: 15 * MB },
-  "audio/webm": { kind: "audio", ext: ".weba", max: 15 * MB },
-  "video/mp4": { kind: "video", ext: ".mp4", max: 30 * MB },
-  "video/webm": { kind: "video", ext: ".webm", max: 30 * MB },
-  "video/quicktime": { kind: "video", ext: ".mov", max: 30 * MB },
-};
 // 書き換えモードを既定にするサイト(シェルのメニューでサイトごとに変更できる)。
 // 3.8.1-fix4: youtube.com / youtu.be / youtube-nocookie.com を外した。
 // 書き換えモードは「静的 HTML の属性書き換え + rw.js」の簡易モードで、YouTube のような
@@ -2383,16 +2344,17 @@ async function route(request, url, env, ctx) {
   if (p === P_RWJS) return assetResponse(buildRwSource(), { "cache-control": "public, max-age=86400" });
   if (p === P_RELAY) return handleRelay(request, url);
   if (p === P_WS) return handleWebSocket(request, url, env);
-  if (p === P_COMMUNITY) return handleCommunityPage(url);
+  // 旧Community URLの互換転送。旧ChatRoom APIは提供しない。
+  if (p === P_COMMUNITY) return new Response(null, {
+    status: 302,
+    headers: { location: P_FOAMIA, "cache-control": "no-store" },
+  });
   if (p === P_FOAMIA) return handleFoamiaEntry(request);
   if (p === P_FOAMIA_APP) return handleFoamiaApp(request, url, ctx);
   if (p === P_FOAMIA_ACCOUNT) return handleFoamiaAccount(request, url, ctx);
   if (p === P_FOAMIA_SW) return handleFoamiaServiceWorker(request, ctx);
   if (p.startsWith(P_FOAMIA_ASSETS + "/")) return handleFoamiaAsset(request, url, ctx);
   if (p === P_FOAMIA_API || p.startsWith(P_FOAMIA_API + "/")) return handleFoamiaApi(request, url, env);
-  if (p === P_CHAT_WS) return handleChatWs(request, url, env);
-  if (p === P_POST) return handlePost(request, url, env);
-  if (p.startsWith(P_MEDIA + "/")) return handleMedia(request, url, env);
   if (p === P_HOME || p === "/") return htmlResponse(ENABLE_SHELL ? buildShell(url.origin, env) : buildLanding());
   if (p === P_START) return htmlResponse(buildLanding({ framed: true }));
   if (p === P_LANDING) return htmlResponse(buildLanding());
@@ -3013,410 +2975,7 @@ async function handleRewrite(request, url, env) {
   return rewriter.transform(new Response(upstream.body, { status, statusText: upstream.statusText, headers: rh }));
 }
 
-/* ============================== コミュニティ(共有チャット + 投稿) ============================== */
-
-function chatJson(obj, status) {
-  return new Response(JSON.stringify(obj), {
-    status: status || 200,
-    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
-  });
-}
-
-function chatSameOrigin(request, url) {
-  const origin = request.headers.get("origin");
-  if (!origin) return true;
-  try { return new URL(origin).host === url.host; } catch { return false; }
-}
-
-function handleCommunityPage(url) {
-  // 3.8.1: コミュニティ画面は Foamia Chat へ統合された。旧 URL は同意入口へ転送する。
-  // （ChatRoom の履歴・投稿・メディアのデータと API 端点はこの Worker が引き続き保持する）
-  return new Response(null, {
-    status: 302,
-    headers: { location: P_FOAMIA, "cache-control": "no-store" },
-  });
-}
-
-function handleChatWs(request, url, env) {
-  if (!env || !env.CHAT_ROOM) return textResponse("Chat is not enabled on this Worker", 501);
-  if ((request.headers.get("upgrade") || "").toLowerCase() !== "websocket") {
-    return textResponse("Expected WebSocket", 426);
-  }
-  if (!chatSameOrigin(request, url)) return textResponse("Forbidden", 403);
-  const stub = env.CHAT_ROOM.get(env.CHAT_ROOM.idFromName("main"));
-  return stub.fetch(request);
-}
-
-/* 投稿: POST /_nx/post
- *   ヘッダ x-chat-name / x-chat-pass / x-post-text / x-file-name は encodeURIComponent したもの
- *   本文 = ファイルそのもの(無ければ空)。Content-Type = ファイルの MIME */
-async function handlePost(request, url, env) {
-  if (request.method !== "POST") return textResponse("Method Not Allowed", 405);
-  if (!env || !env.CHAT_ROOM) return textResponse("Chat is not enabled on this Worker", 501);
-  if (!chatSameOrigin(request, url)) return textResponse("Forbidden", 403);
-
-  const dec = (v) => { try { return decodeURIComponent(v || ""); } catch { return ""; } };
-  const name = dec(request.headers.get("x-chat-name"));
-  const pass = dec(request.headers.get("x-chat-pass"));
-  const text = dec(request.headers.get("x-post-text")).trim().slice(0, CHAT_POST_TEXT);
-  const fileName = dec(request.headers.get("x-file-name")).replace(/[\u0000-\u001F\u007F]/g, "").slice(0, 100);
-
-  const stub = env.CHAT_ROOM.get(env.CHAT_ROOM.idFromName("main"));
-  const v = await stub.verify(name, pass, true);
-  if (!v.ok) return chatJson({ error: v.error }, v.status || 401);
-
-  const ctype = (request.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-  const len = parseInt(request.headers.get("content-length") || "0", 10);
-
-  if (len > 0) {
-    const info = CHAT_MEDIA_TYPES[ctype];
-    if (!info) return chatJson({ error: "対応していないファイル形式です(画像: jpg/png/gif/webp、音声: mp3/m4a/ogg/wav、動画: mp4/webm/mov)" }, 415);
-    if (len > info.max) return chatJson({ error: "ファイルが大きすぎます(上限 " + Math.round(info.max / MB) + "MB)" }, 413);
-    const key = crypto.randomUUID() + info.ext;
-    const q = new URLSearchParams({
-      key, type: ctype, kind: info.kind, max: String(info.max),
-      name: v.name, uid: v.uid, text, fname: fileName,
-    });
-    // ファイルは Durable Object へそのまま流し込む(保存と投稿の登録は DO の中で行う)
-    const res = await stub.fetch("https://chatroom/_upload?" + q.toString(), { method: "POST", body: request.body });
-    return new Response(res.body, {
-      status: res.status,
-      headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
-    });
-  }
-
-  if (!text) return chatJson({ error: "本文かファイルを入れてください" }, 400);
-  try {
-    await stub.addPost({ name: v.name, uid: v.uid, text, media: null });
-  } catch {
-    return chatJson({ error: "投稿を保存できませんでした" }, 500);
-  }
-  return chatJson({ ok: true });
-}
-
-/* ファイル配信: GET /_nx/media/<key>(中身は DO が返す。Range 対応 = iPhone / Safari の動画・音声の再生に必要) */
-async function handleMedia(request, url, env) {
-  if (!env || !env.CHAT_ROOM) return textResponse("Media is not enabled on this Worker", 501);
-  if (request.method !== "GET" && request.method !== "HEAD") return textResponse("Method Not Allowed", 405);
-  let key = "";
-  try { key = decodeURIComponent(url.pathname.slice(P_MEDIA.length + 1)); } catch { /* ignore */ }
-  if (!/^[0-9a-f-]{36}\.[a-z0-9]{2,5}$/.test(key)) return textResponse("Not Found", 404);
-  const headers = new Headers();
-  const rg = request.headers.get("range");
-  if (rg) headers.set("range", rg);
-  const stub = env.CHAT_ROOM.get(env.CHAT_ROOM.idFromName("main"));
-  return stub.fetch("https://chatroom/_media/" + key, { method: request.method, headers });
-}
-
-/* ---- 名前の正規化・合言葉のハッシュ ---- */
-function chatNormName(s) {
-  return String(s || "").normalize("NFKC").replace(/[\s\u200B-\u200F\u2060\uFEFF]/g, "").toLowerCase();
-}
-function chatCleanName(s) {
-  return String(s || "").normalize("NFKC")
-    .replace(/[\u0000-\u001F\u007F\u200B-\u200F\u2028\u2029\u2060\uFEFF]/g, "")
-    .replace(/\s+/g, " ").trim();
-}
-async function chatHash(salt, pass) {
-  const d = new TextEncoder().encode(salt + ":" + pass);
-  const h = await crypto.subtle.digest("SHA-256", d);
-  return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-async function chatHash2(salt, pass) {
-  // 4.0.1: PBKDF2-SHA256（Workers の上限 100000 回）。旧 SHA-256 一発ハッシュは総当たりに弱いため置き換え。
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: new TextEncoder().encode("nx-chat:" + salt), iterations: 100000 }, key, 256);
-  return [...new Uint8Array(bits)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-function chatEq(a, b) {
-  a = String(a); b = String(b);
-  if (a.length !== b.length) return false;
-  let r = 0;
-  for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return r === 0;
-}
-
-export class ChatRoom extends DurableObject {
-  constructor(ctx, env) {
-    super(ctx, env);
-    ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS blobs (key TEXT NOT NULL, i INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY (key, i))");
-    ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS media (key TEXT PRIMARY KEY, mime TEXT NOT NULL, size INTEGER NOT NULL)");
-  }
-
-  /* ---------- ログイン(名前 + 合言葉)。初めての名前はそのまま登録される ---------- */
-  async login(rawName, rawPass) {
-    const name = chatCleanName(rawName), key = chatNormName(name);
-    if (!name || !key) return { ok:false, error:"名前を入力してください" };
-    if ([...name].length > CHAT_MAX_NAME) return { ok:false, error:"名前は" + CHAT_MAX_NAME + "文字までです" };
-    const pass = String(rawPass || "");
-    if (pass.length < 10 || pass.length > 64) return { ok:false, error:"合言葉は10〜64文字で入力してください" };
-    const now = Date.now(), fk = "f:" + key;
-    const f = (await this.ctx.storage.get(fk)) || { n:0, t:0 };
-    if (now - f.t > CHAT_FAIL_WINDOW_MS) f.n = 0;
-    if (f.n >= CHAT_FAIL_MAX) return { ok:false, error:"失敗が続いたため、しばらく待ってからやり直してください", status:429 };
-    const fail = async () => { f.n++; f.t=now; await this.ctx.storage.put(fk,f); return { ok:false, error:"その名前は使われています(合言葉が違います)" }; };
-    const adminKey = this.env.CHAT_ADMIN_NAME ? chatNormName(this.env.CHAT_ADMIN_NAME) : "";
-    if (adminKey && key === adminKey) {
-      const ap = String(this.env.CHAT_ADMIN_PASS || "");
-      if (!ap || !chatEq(pass, ap)) return fail();
-      if (f.n) await this.ctx.storage.delete(fk);
-      return { ok:true, name, uid:"admin", admin:true };
-    }
-    const uk = "u:" + key;
-    const outcome = await this.ctx.storage.transaction(async (txn) => {
-      const rec = await txn.get(uk);
-      if (!rec || now - rec.last > CHAT_NAME_TTL_MS) {
-        const fresh = { name, uid:crypto.randomUUID(), salt:crypto.randomUUID(), hash:"", alg:"p1", last:now };
-        fresh.hash = await chatHash2(fresh.salt, pass);
-        await txn.put(uk, fresh);
-        return { ok:true, name, uid:fresh.uid, created:true };
-      }
-      const legacy = rec.alg !== "p1";
-      const h = legacy ? await chatHash(rec.salt, pass) : await chatHash2(rec.salt, pass);
-      if (!chatEq(h, rec.hash)) return { ok:false };
-      if (legacy) { rec.hash = await chatHash2(rec.salt, pass); rec.alg = "p1"; } // 旧形式は照合成功時に自動移行
-      rec.last = now; rec.name = name;
-      if (!rec.uid) rec.uid = crypto.randomUUID();
-      await txn.put(uk, rec);
-      return { ok:true, name, uid:rec.uid };
-    });
-    if (!outcome.ok) return fail();
-    if (f.n) await this.ctx.storage.delete(fk);
-    return outcome;
-  }
-
-  async verify(name, pass, forPost) {
-    const r = await this.login(name, pass);
-    if (!r.ok) return { ok:false, error:r.error, status:r.status };
-    if (forPost) {
-      const lk = "lp:" + r.uid, now = Date.now();
-      const last = (await this.ctx.storage.get(lk)) || 0;
-      if (now - last < CHAT_POST_INTERVAL_MS) return { ok:false, error:"投稿が早すぎます。少し待ってください", status:429 };
-      await this.ctx.storage.put(lk, now);
-    }
-    return { ok:true, name:r.name, uid:r.uid, admin:!!r.admin };
-  }
-
-  async addPost(p) {
-    const post = { id:crypto.randomUUID(), name:p.name, uid:p.uid || "", text:p.text || "", media:p.media || null, ts:Date.now() };
-    const posts = (await this.ctx.storage.get("posts")) || [];
-    posts.push(post);
-    while (posts.length > CHAT_MAX_POSTS) {
-      const old = posts.shift();
-      if (old && old.media) this.deleteMedia(old.media.key);
-    }
-    await this.ctx.storage.put("posts", posts);
-    this.broadcast({ type:"post", post });
-    return post.id;
-  }
-
-  /* ---------- ファイルの保存(R2 の代わりに、DO の SQLite へ 1MiB ずつ分けて保存) ---------- */
-  deleteMedia(key) {
-    try {
-      this.ctx.storage.sql.exec("DELETE FROM blobs WHERE key = ?", key);
-      this.ctx.storage.sql.exec("DELETE FROM media WHERE key = ?", key);
-    } catch { /* ignore */ }
-  }
-
-  async handleUpload(request) {
-    const q = new URL(request.url).searchParams;
-    const key = q.get("key") || "";
-    const ctype = q.get("type") || "";
-    const max = Number(q.get("max")) || 0;
-    if (!/^[0-9a-f-]{36}\.[a-z0-9]{2,5}$/.test(key) || !request.body) return chatJson({ error: "bad request" }, 400);
-
-    const sql = this.ctx.storage.sql;
-    const reader = request.body.getReader();
-    const buf = new Uint8Array(CHAT_CHUNK);
-    let fill = 0, idx = 0, total = 0;
-    const flush = () => {
-      sql.exec("INSERT INTO blobs (key, i, data) VALUES (?, ?, ?)", key, idx++, buf.slice(0, fill).buffer);
-      fill = 0;
-    };
-    try {
-      for (;;) {
-        const r = await reader.read();
-        if (r.done) break;
-        const v = r.value;
-        total += v.length;
-        if (total > max) throw new Error("too big");
-        let off = 0;
-        while (off < v.length) {
-          const n = Math.min(v.length - off, CHAT_CHUNK - fill);
-          buf.set(v.subarray(off, off + n), fill);
-          fill += n; off += n;
-          if (fill === CHAT_CHUNK) flush();
-        }
-      }
-      if (fill) flush();
-      sql.exec("INSERT INTO media (key, mime, size) VALUES (?, ?, ?)", key, ctype, total);
-    } catch (err) {
-      this.deleteMedia(key);
-      const big = String(err && err.message) === "too big";
-      return chatJson({ error: big ? "ファイルが大きすぎます" : "ファイルを保存できませんでした" }, big ? 413 : 500);
-    }
-    const media = { key, kind: q.get("kind") || "", mime: ctype, size: total, name: q.get("fname") || "" };
-    await this.addPost({ name: q.get("name") || "", uid: q.get("uid") || "", text: q.get("text") || "", media });
-    return chatJson({ ok: true });
-  }
-
-  handleMediaGet(request) {
-    const key = new URL(request.url).pathname.slice("/_media/".length);
-    const sql = this.ctx.storage.sql;
-    const row = sql.exec("SELECT mime, size FROM media WHERE key = ?", key).toArray()[0];
-    if (!row) return new Response("Not Found", { status: 404 });
-    const size = row.size;
-    const h = new Headers({
-      "content-type": row.mime,
-      "accept-ranges": "bytes",
-      "cache-control": "public, max-age=31536000, immutable",
-      "x-content-type-options": "nosniff",
-      "content-security-policy": "sandbox; default-src 'none'",
-    });
-    let start = 0, end = size - 1, status = 200;
-    const rg = request.headers.get("range");
-    if (rg) {
-      const m = /^bytes=(\d*)-(\d*)$/.exec(rg.trim());
-      if (m && (m[1] !== "" || m[2] !== "")) {
-        if (m[1] === "") start = Math.max(0, size - Number(m[2]));
-        else { start = Number(m[1]); if (m[2] !== "") end = Math.min(end, Number(m[2])); }
-        if (start > end || start >= size) {
-          return new Response(null, { status: 416, headers: { "content-range": "bytes */" + size } });
-        }
-        status = 206;
-        h.set("content-range", "bytes " + start + "-" + end + "/" + size);
-      }
-    }
-    h.set("content-length", String(end - start + 1));
-    if (request.method === "HEAD") return new Response(null, { status, headers: h });
-
-    let pos = start;
-    const body = new ReadableStream({
-      pull(controller) {
-        if (pos > end) { controller.close(); return; }
-        const i = Math.floor(pos / CHAT_CHUNK);
-        const r = sql.exec("SELECT data FROM blobs WHERE key = ? AND i = ?", key, i).toArray()[0];
-        if (!r) { controller.error(new Error("missing chunk")); return; }
-        const data = new Uint8Array(r.data);
-        const from = pos - i * CHAT_CHUNK;
-        const to = Math.min(data.length, end - i * CHAT_CHUNK + 1);
-        controller.enqueue(data.slice(from, to));
-        pos = i * CHAT_CHUNK + to;
-      },
-    });
-    return new Response(body, { status, headers: h });
-  }
-
-  /* ---------- WebSocket / 内部ルート ---------- */
-  async fetch(request) {
-    const path = new URL(request.url).pathname;
-    if (path === "/_upload") return this.handleUpload(request);
-    if (path.startsWith("/_media/")) return this.handleMediaGet(request);
-    if (request.headers.get("Upgrade") !== "websocket") {
-      return new Response("Expected WebSocket", { status: 426 });
-    }
-    const pair = new WebSocketPair();
-    const [client, server] = Object.values(pair);
-
-    // Hibernation API: 誰も話していない間は DO が眠れるので無料枠に優しい
-    this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ times: [], name: "", uid: "", admin: false });
-
-    const history = (await this.ctx.storage.get("history")) || [];
-    const posts = (await this.ctx.storage.get("posts")) || [];
-    server.send(JSON.stringify({ type: "init", history, posts, online: this.ctx.getWebSockets().length }));
-    this.broadcastOnline();
-
-    return new Response(null, { status: 101, webSocket: client });
-  }
-
-  async webSocketMessage(ws, raw) {
-    if (typeof raw !== "string" || raw.length > 4000) return;
-    let d;
-    try { d = JSON.parse(raw); } catch { return; }
-    if (!d || typeof d !== "object") return;
-    const att = ws.deserializeAttachment() || { times: [], name: "", uid: "", admin: false };
-    const reply = (o) => { try { ws.send(JSON.stringify(o)); } catch { /* ignore */ } };
-
-    if (d.type === "login") {
-      const r = await this.login(d.name, d.pass);
-      if (!r.ok) { reply({ type: "login_error", text: r.error }); return; }
-      ws.serializeAttachment({ times: att.times || [], name: r.name, uid: r.uid, admin: !!r.admin });
-      reply({ type: "login_ok", name: r.name, uid: r.uid, admin: !!r.admin, created: !!r.created });
-      return;
-    }
-    if (d.type === "logout") {
-      ws.serializeAttachment({ times: att.times || [], name: "", uid: "", admin: false });
-      return;
-    }
-    if (!att.name) { reply({ type: "error", text: "先に名前を決めてください" }); return; }
-
-    if (d.type === "msg") {
-      const text = String(d.text || "").trim().slice(0, CHAT_MAX_TEXT);
-      if (!text) return;
-      const now = Date.now();
-      const times = (att.times || []).filter((t) => now - t < CHAT_RATE_WINDOW_MS);
-      if (times.length >= CHAT_RATE_COUNT) {
-        reply({ type: "error", text: "送信が早すぎます。少し待ってください" });
-        return;
-      }
-      times.push(now);
-      ws.serializeAttachment({ times, name: att.name, uid: att.uid, admin: att.admin });
-
-      const msg = { id: crypto.randomUUID(), name: att.name, text, ts: now };
-      const history = (await this.ctx.storage.get("history")) || [];
-      history.push(msg);
-      if (history.length > CHAT_MAX_HISTORY) history.splice(0, history.length - CHAT_MAX_HISTORY);
-      await this.ctx.storage.put("history", history);
-      this.broadcast({ type: "msg", msg });
-      return;
-    }
-
-    if (d.type === "delmsg") {
-      if (!att.admin) return;
-      const id = String(d.id || "");
-      const history = (await this.ctx.storage.get("history")) || [];
-      const next = history.filter((m) => m.id !== id);
-      if (next.length === history.length) return;
-      await this.ctx.storage.put("history", next);
-      this.broadcast({ type: "delmsg", id });
-      return;
-    }
-
-    if (d.type === "delpost") {
-      const id = String(d.id || "");
-      const posts = (await this.ctx.storage.get("posts")) || [];
-      const p = posts.find((x) => x.id === id);
-      if (!p) return;
-      if (!att.admin && p.uid !== att.uid) return;
-      await this.ctx.storage.put("posts", posts.filter((x) => x.id !== id));
-      if (p.media) this.deleteMedia(p.media.key);
-      this.broadcast({ type: "delpost", id });
-    }
-  }
-
-  webSocketClose(ws) {
-    try { ws.close(1000, "bye"); } catch { /* ignore */ }
-    this.broadcastOnline(ws);
-  }
-
-  webSocketError(ws) {
-    this.broadcastOnline(ws);
-  }
-
-  broadcast(obj, exclude) {
-    const out = JSON.stringify(obj);
-    for (const s of this.ctx.getWebSockets()) {
-      if (s === exclude) continue;
-      try { s.send(out); } catch { /* 切れた接続は無視 */ }
-    }
-  }
-
-  broadcastOnline(exclude) {
-    const n = this.ctx.getWebSockets().filter((s) => s !== exclude).length;
-    this.broadcast({ type: "online", online: n }, exclude);
-  }
-}
+/* ============================== Foamia Chat ============================== */
 
 const FOAMIA_HTML = `<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0b1020"><meta name="referrer" content="strict-origin-when-cross-origin"><title>Foamia Chat | Nexora</title>
 <style>
@@ -4506,7 +4065,7 @@ try{
 const SHELL_JS = String.raw`(function(){
 "use strict";
 var ORIGIN=location.origin, HOME="nexora://home", MAXTABS=12;
-var P_START=@@PSTART@@, P_SW=@@PSW@@, SEARCH_BASE=@@SEARCH@@, ERUDA=@@ERUDA@@, RW_DEFAULT=@@RWDEF@@, COMMUNITY=@@COMMUNITY@@;
+var P_START=@@PSTART@@, P_SW=@@PSW@@, SEARCH_BASE=@@SEARCH@@, ERUDA=@@ERUDA@@, RW_DEFAULT=@@RWDEF@@, COMMUNITY=ORIGIN+"/_nx/community";
 /* Foamia Chat タブ（iframe 非使用。シェルの文書内に直接描画する） */
 var FOAMIA_TAB="nxfoamia:chat", FOAMIA_ENTRY=@@FOAMIAENTRY@@, FOAMIA_ACCOUNT=@@FOAMIAACC@@;
 var FOAMIA_LEGAL_KEY=@@FOAMIAKEY@@, FOAMIA_LEGAL=@@FOAMIALEGAL@@, FOAMIA_DISPLAY=@@FOAMIADISP@@;
@@ -4545,6 +4104,7 @@ function frameReal(t){
 }
 function frameSrc(u){
   if(isHome(u))return ORIGIN+P_START;
+  if(isCom(u))return u;
   if(isCom(u))return u;
   var c=clean(u);
   if(useRw(c)){var w=nxRwWrap(ORIGIN,c);if(w)return w}
@@ -5810,14 +5370,12 @@ if(!("serviceWorker" in navigator)){
 `;
 
 function buildShell(origin, env) {
-  const hub = String((env && env.COMMUNITY_HUB) || COMMUNITY_HUB || origin || "").replace(/\/+$/, "");
   const js = SHELL_JS
     .split("@@PSTART@@").join(JSON.stringify(P_START))
     .split("@@PSW@@").join(JSON.stringify(P_SW))
     .split("@@SEARCH@@").join(JSON.stringify(SEARCH_BASE))
     .split("@@ERUDA@@").join(JSON.stringify(ENABLE_ERUDA))
     .split("@@RWDEF@@").join(JSON.stringify(RW_DEFAULT_HOSTS))
-    .split("@@COMMUNITY@@").join(JSON.stringify(hub + P_COMMUNITY))
     .split("@@FOAMIAENTRY@@").join(JSON.stringify(P_FOAMIA))
     .split("@@FOAMIAACC@@").join(JSON.stringify(P_FOAMIA_ACCOUNT))
     .split("@@FOAMIAKEY@@").join(JSON.stringify(FOAMIA_LEGAL_KEY))
