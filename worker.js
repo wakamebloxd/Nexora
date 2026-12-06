@@ -1,5 +1,5 @@
 /**
- * Nexora Proxy 4.0.2 — Cloudflare Workers（Service Worker 方式 / JSProxy 型）
+ * Nexora Proxy 4.0.0 — Cloudflare Workers（Service Worker 方式 / JSProxy 型）
  *
  * ・/_nx/home            ブラウザシェル（Persistent Browser Shell。タブ = iframe。トップレベルは遷移しない）
  * ・/_nx/start           シェル内タブのホーム（landing）   /_nx/landing: 単体表示のランディング（フォールバック）
@@ -21,8 +21,8 @@
 
 /* ============================== 設定 ============================== */
 
-const NEXORA_VERSION = "4.0.2";
-const NX_CACHE_NAME = "nexora-static-v4.0.2";
+const NEXORA_VERSION = "4.0.3";
+const NX_CACHE_NAME = "nexora-static-v4.0.3";
 
 // URL の難読化に使うキー。好きな文字列に変えてよい（変えると、保存済みのブックマークや履歴のURLは開けなくなる）
 // ※これは「見た目を読めなくする」ための難読化で、暗号ではない。クライアントに配る JS にも含まれる
@@ -5141,7 +5141,7 @@ function bmList(){try{var l=JSON.parse(localStorage.getItem("__nx_bm")||"[]");if
 function bmSave(l){try{localStorage.setItem("__nx_bm",JSON.stringify(l.slice(0,200)))}catch(e){toast("保存できませんでした")}}
 function bmKey(u){return clean(u).split("#")[0]}
 function bmFind(l,u){var k=bmKey(u);for(var i=0;i<l.length;i++)if(bmKey(l[i].url)===k)return i;return -1}
-function renderBm(){var e=active&&cur(active),valid=!!(e&&http(e.url)),b=$("m-bm"),tx=$("m-bm-tx");var on=valid&&bmFind(bmList(),e.url)>=0;if(b){b.disabled=!valid;b.classList.toggle("on",!!on)}if(tx)tx.textContent=on?"ブックマークを解除":"ブックマークに追加"}
+function renderBm(){var e=active&&cur(active),valid=!!(e&&http(e.url)),b=$("m-bm"),tx=$("m-bm-tx");var on=valid&&bmFind(bmList(),e.url)>=0;if(b){b.disabled=!valid;b.classList.toggle("on",!!on)}if(tx)tx.textContent=on?"登録済み":"ブックマーク"}
 function bmToggle(){var t=active,e=t&&cur(t);if(!e||!http(e.url)){toast("サイトを開いてから登録してください");return}var l=bmList(),i=bmFind(l,e.url);if(i>=0){l.splice(i,1);bmSave(l);toast("ブックマークを解除しました")}else{l.unshift({url:clean(e.url),title:String(t.title||"").slice(0,80),t:Date.now()});bmSave(l);toast("ブックマークに追加しました")}renderBm()}
 function showBookmarks(){var l=bmList();menu.hidden=true;hmenu.textContent="";if(!l.length){var p=document.createElement("div");p.className="mi";p.textContent="ブックマークはまだありません";hmenu.appendChild(p)}l.forEach(function(b){var row=document.createElement("div");row.className="mi";row.setAttribute("role","button");row.tabIndex=0;var tx=document.createElement("span");tx.className="tx";var s1=document.createElement("span");s1.textContent=b.title||hostOf(b.url).replace(/^www\./,"" );var s2=document.createElement("small");s2.textContent=b.url;tx.appendChild(s1);tx.appendChild(s2);var x=document.createElement("span");x.className="bm-x";x.innerHTML=ICON_X;x.setAttribute("aria-label","削除");row.appendChild(tx);row.appendChild(x);x.addEventListener("click",function(ev){ev.stopPropagation();var cl=bmList(),i=bmFind(cl,b.url);if(i>=0){cl.splice(i,1);bmSave(cl)}row.remove();renderBm()});row.addEventListener("click",function(){hmenu.hidden=true;if(active)navigate(active,b.url)});hmenu.appendChild(row)});hmenu.hidden=false;var r=$("more").getBoundingClientRect();hmenu.style.left=Math.max(8,Math.min(window.innerWidth-hmenu.offsetWidth-8,r.right-hmenu.offsetWidth))+"px";hmenu.style.bottom=(window.innerHeight-r.top+8)+"px"}
 $("m-bm").addEventListener("click",bmToggle);
@@ -5526,6 +5526,21 @@ svg{display:block;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:
 .m-setting-note{display:block;padding:0 12px 4px 40px;color:var(--dim);font-size:10.5px;line-height:1.35}
 #m-bm.on svg{fill:currentColor}.bm-x{flex:none;width:26px;height:26px;display:grid;place-items:center;border-radius:50%;opacity:.6;cursor:pointer}.bm-x:hover{background:rgba(255,255,255,.14);opacity:1}.bm-x svg{width:11px;height:11px;stroke-width:2.6}
 .msep{height:1px;margin:5px 8px;background:var(--line)}
+/* ---- menu layout: quick tiles / list / compact toggles ---- */
+#menu{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;width:min(94vw,340px);min-width:0;max-width:none;max-height:min(74vh,560px);overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:8px}
+#menu>.mi{grid-column:1/-1;min-height:44px}
+#menu>.mi.mt{grid-column:span 1;flex-direction:column;justify-content:center;align-items:center;gap:5px;min-height:64px;padding:9px 2px;text-align:center;font-size:10.5px;line-height:1.25;background:rgba(255,255,255,.05);border-radius:13px}
+#menu>.mi.mt svg{width:21px;height:21px}
+#menu>.mi.mt:disabled{opacity:.42;cursor:default}
+#menu>.mi.mt.on{background:rgba(118,87,223,.24)}
+#menu>.mi.mt.on svg{fill:currentColor}
+#menu>.mi.mdev{grid-column:span 2;min-height:40px;font-size:12.5px;padding:8px 10px;gap:8px;color:var(--dim)}
+#menu>.msep{grid-column:1/-1;margin:3px 6px}
+#menu>.m-setting,#menu>.m-setting+.m-setting{grid-column:span 2;padding:0;margin:0;border:0}
+#menu>.m-setting .mi{min-height:44px;padding:8px 10px;gap:8px;background:rgba(255,255,255,.05);border-radius:12px}
+#menu>.m-setting .mi .tx b{font-size:12.5px}
+#menu>.m-setting-note{grid-column:1/-1;padding:0 8px 2px;font-size:10.5px;text-align:center}
+#menu>#min{justify-content:center;color:var(--dim)}
 /* ---- tab sheet ---- */
 #sheetbg{position:fixed;inset:0;z-index:40;background:rgba(5,4,16,.55);opacity:0;transition:opacity .2s}
 #sheetbg.show{opacity:1}
@@ -5593,32 +5608,30 @@ svg{display:block;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:
     </div>
   </form></div></div>
   <div id="menu" hidden>
-    <button class="mi" id="m-newtab" type="button"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>新しいタブ</button>
-    <button class="mi" id="m-dup" type="button"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/></svg>タブを複製</button>
-    <button class="mi" id="m-copy" type="button"><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>URLをコピー</button>
-    <button class="mi" id="m-closeothers" type="button"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>他のタブを閉じる</button>
-    <button class="mi" id="m-bm" type="button"><svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z"/></svg><span id="m-bm-tx">ブックマークに追加</span></button>
-    <button class="mi" id="m-bmlist" type="button"><svg viewBox="0 0 24 24"><path d="M7 4h10a1 1 0 0 1 1 1v15l-6-3.6L6 20V5a1 1 0 0 1 1-1z"/></svg>ブックマーク一覧</button>
-    <button class="mi" id="m-foamia" type="button"><svg viewBox="0 0 24 24"><path d="M4 6h16v10H10l-6 4z"/></svg>Foamia Chat</button>
+    <button class="mi mt" id="m-newtab" type="button"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>新しいタブ</span></button>
+    <button class="mi mt" id="m-dup" type="button"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/></svg><span>複製</span></button>
+    <button class="mi mt" id="m-copy" type="button"><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg><span>URLコピー</span></button>
+    <button class="mi mt" id="m-bm" type="button"><svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z"/></svg><span id="m-bm-tx">ブックマーク</span></button>
+    <button class="mi" id="m-bmlist" type="button"><svg viewBox="0 0 24 24"><path d="M7 4h10a1 1 0 0 1 1 1v15l-6-3.6L6 20V5a1 1 0 0 1 1-1z"/></svg><span>ブックマーク一覧</span></button>
+    <button class="mi" id="m-foamia" type="button"><svg viewBox="0 0 24 24"><path d="M4 6h16v10H10l-6 4z"/></svg><span>Foamia Chat</span></button>
+    <button class="mi" id="m-closeothers" type="button"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg><span>他のタブを閉じる</span></button>
     <div class="msep"></div>
-    <button class="mi" id="eruda" type="button"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5 5L4 17l3 3 5.7-5.7a4 4 0 0 0 5-5l-2.7 2.7-2.3-.7-.7-2.3z"/></svg>Eruda コンソール</button>
-    <button class="mi" id="debug" type="button"><svg viewBox="0 0 24 24"><path d="M3 12h4l2.5-7 5 14 2.5-7h4"/></svg>Debug Panel</button>
+    <button class="mi mdev" id="eruda" type="button"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5 5L4 17l3 3 5.7-5.7a4 4 0 0 0 5-5l-2.7 2.7-2.3-.7-.7-2.3z"/></svg><span>Eruda</span></button>
+    <button class="mi mdev" id="debug" type="button"><svg viewBox="0 0 24 24"><path d="M3 12h4l2.5-7 5 14 2.5-7h4"/></svg><span>Debug</span></button>
     <div class="m-setting">
-      <button class="mi" id="m-lite" type="button" role="switch" aria-checked="false">
-        <svg viewBox="0 0 24 24"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></svg>
-        <span class="tx"><b>軽量モード</b><small>演出や一部の監視処理を抑えて、動作を軽くします。</small></span>
+      <button class="mi" id="m-lite" type="button" role="switch" aria-checked="false" title="演出や一部の監視処理を抑えて、動作を軽くします。">
+        <span class="tx"><b>軽量モード</b></span>
         <span class="m-switch" aria-hidden="true"><i></i></span>
       </button>
     </div>
     <div class="m-setting">
-      <button class="mi" id="m-rw" type="button" role="switch" aria-checked="false" disabled>
-        <svg viewBox="0 0 24 24"><path d="M4 7h11M4 7l3-3M4 7l3 3M20 17H9M20 17l-3-3M20 17l-3 3"/></svg>
-        <span class="tx"><b>互換モード</b><small>サイトが正常に開かない・表示が崩れる場合に試してください。</small></span>
+      <button class="mi" id="m-rw" type="button" role="switch" aria-checked="false" disabled title="サイトが正常に開かない・表示が崩れる場合に試してください。">
+        <span class="tx"><b>互換モード</b></span>
         <span class="m-switch" aria-hidden="true"><i></i></span>
       </button>
-      <small class="m-setting-note" id="m-rw-note">サイトを開くと切り替えできます</small>
     </div>
-    <button class="mi" id="min" type="button"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg>バーを隠す</button>
+    <small class="m-setting-note" id="m-rw-note">サイトを開くと切り替えできます</small>
+    <button class="mi" id="min" type="button"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg><span>バーを隠す</span></button>
   </div>
   <div id="hmenu" hidden></div>
 </div>
@@ -5955,8 +5968,8 @@ ${framed ? "" : DEBUG_UI_HTML}
 <div class="nx-log-body">
 <h3>2026年11月</h3>
 <dl>
+<dt>v4.0.3</dt><dd>右下メニューを整理。よく使う操作（新しいタブ・複製・URLコピー・ブックマーク）を大きなボタンにまとめ、軽量/互換モードを横並びの切り替えに変更。メニュー全体が小さくなり、スクロールなしで操作できるように</dd>
 <dt>v4.0.2</dt><dd>オープニングに効果音を追加（/_nx/opening.mp3 として配信、起動時の「TAP TO START」のタップで再生開始。軽量モード・オープニング省略時は鳴らさない）</dd>
-<dt>v4.0.1</dt><dd>余分な処理を削除して軽量化
 <dt>v3.8.1</dt><dd>Foamia Chat 8.3.27をシェルのタブとして統合（iframe不使用・タブバーとメニューバーは常時表示）。コミュニティ導線をFoamia Chatへ統合し、旧コミュニティURLは同意入口へ転送（チャットデータは維持）。foamia-aiへの全通信（HTTP / WebSocket / AI / 制御API / アカウント）を/_nx/foamia-api中継へ集約。Foamiaのメニュー項目をシェルのメニューへ統合し、Foamia側メニューバーはNexora経由の表示では出さない</dd>
 <dt>v3.7.3</dt><dd>Foamia Chat 8.3.27をiframeなしで直接統合。HTTP / WebSocketはブラウザーからFoamia Workerへ直接接続</dd>
 <dt>v3.7.1</dt><dd>Foamia Chat専用入口を追加。Nexoraコミュニティ（チャット・投稿）は維持</dd>
@@ -5967,7 +5980,7 @@ ${framed ? "" : DEBUG_UI_HTML}
 <dt>v3.5.0</dt><dd>コミュニティをv2に更新。名前登録・合言葉ログイン、重複名防止、管理者/本人による削除、画像・音声・動画のR2投稿に対応。投稿上限・容量制限・連投制限を追加</dd>
 <dt>v3.4.0</dt><dd>共有コミュニティチャットを追加。ハブ Worker の Durable Object に最大200件の履歴を保存し、複数の Nexora サイトから同じチャットルームへ接続可能。ホームのコミュニティボタン、タブ表示、入力欄の統合に対応</dd>
 <dt>v3.3.2</dt><dd>ページ表示中は上部タブ列を折りたたみ、タブ一覧・新規タブ操作を下部バーに統合。ホーム画面では上部タブ列を維持。ノッチ部分の余白を確保し、下部バーの最小化・復元とフローティングボタンにアニメーションを追加</dd>
-<dt>v3.3.0</dt><dd>Relayを追加。 SW方式と切り替え可能。メニューの「互換モード」から。</dd>
+<dt>v3.3.0</dt><dd>書き換えモードを追加(Relay 型。サイトごとに SW方式と切り替え可能。メニューの「互換モード」から。YouTube は既定で互換モード)。書き換えモードでは上流の応答(ステータス・content-length・206)をほぼそのまま返す</dd>
 <dt>v3.2.2</dt><dd>ゲーム互換モードが実際には有効にならない不具合を修正(対象サイトでは iframe を書き換えず CSP も外す)。静的キャッシュが保存されていなかった問題を修正(JS は script 用 / それ以外で別キーに)。古いキャッシュを自動削除。シェル内で top.location / parent.location を読むサイトのエラーを修正。動画診断の伏せ字処理を修正</dd>
 <dt>v3.2.1</dt><dd>iPad で、開いたページのどこを触ってもキーボードが出る問題に対策(操作なしの入力欄フォーカスを外す・遷移前にフォーカスを外す・ホームの自動フォーカスを廃止)。アイコン(favicon / ホーム画面アイコン)の背景を黒に変更</dd>
 <dt>v3.2.0</dt><dd>軽量モードを追加(ホームの動く背景・オープニング・ロゴ演出を止め、ページ側の読み込み演出と監視処理を省略。ホームの下部ボタンまたはメニューから切り替え)。DOM を多用するページ向けに、ページ側の監視処理を軽量化</dd>
