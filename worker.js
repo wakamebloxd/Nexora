@@ -21,8 +21,8 @@
 
 /* ============================== 設定 ============================== */
 
-const NEXORA_VERSION = "4.0.3";
-const NX_CACHE_NAME = "nexora-static-v4.0.3";
+const NEXORA_VERSION = "4.0.4";
+const NX_CACHE_NAME = "nexora-static-v4.0.4";
 
 // URL の難読化に使うキー。好きな文字列に変えてよい（変えると、保存済みのブックマークや履歴のURLは開けなくなる）
 // ※これは「見た目を読めなくする」ための難読化で、暗号ではない。クライアントに配る JS にも含まれる
@@ -5859,6 +5859,34 @@ a.q:active{transform:scale(.96)}
 .nx-log-body dl{display:grid;grid-template-columns:auto 1fr;gap:7px 14px;font-size:.8rem;line-height:1.55}
 .nx-log-body dt{color:#fff;font-weight:600;white-space:nowrap}
 .nx-log-body dd{margin:0;color:#b4b4cc}
+/* ---- compact home: links as a 2-column grid, bookmarks/history as one scrollable row, tighter spacing ---- */
+@supports(height:100dvh){body{min-height:100dvh}}
+.c{padding:28px 20px 24px}
+.s{margin-bottom:24px}
+.nx-community-panel{margin-top:20px}
+.ql{margin-top:18px;gap:10px}
+.rec{margin-top:22px}
+.rec h2{font-size:.9rem;margin-bottom:10px}
+.rec ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.rec li{min-width:0}
+.rec li a{padding:10px 12px;font-size:.85rem;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;word-break:normal}
+.rec li a:hover{transform:translateY(-1px)}
+#bml,#histl{display:flex;flex-direction:row;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;gap:8px;padding-bottom:2px}
+#bml::-webkit-scrollbar,#histl::-webkit-scrollbar{display:none}
+#bml li,#histl li{flex:none;max-width:68vw}
+.h{margin-top:14px}
+@media(max-height:860px){
+.c{padding-top:18px;padding-bottom:16px}
+.nx-line-logo{width:min(62vw,300px)}
+.s{margin-bottom:16px}
+.nx-community-desc{display:none}
+.nx-community-panel{padding:12px 14px;margin-top:14px}
+.ql{margin-top:12px}
+.rec{margin-top:14px}
+#hist{margin-top:10px}
+.c>.h:nth-last-child(2){display:none}
+}
+@media(max-height:700px){.nx-line-logo{width:min(50vw,220px)}#st{display:none}}
 </style>
 </head>
 <body>
@@ -5968,6 +5996,7 @@ ${framed ? "" : DEBUG_UI_HTML}
 <div class="nx-log-body">
 <h3>2026年11月</h3>
 <dl>
+<dt>v4.0.4</dt><dd>ホーム画面をコンパクトに。Unblocked Linksを2列のグリッドにし、ブックマークと最近開いたサイトは横にスクロールする1行にまとめ、スマホでもスクロールなしで収まるように</dd>
 <dt>v4.0.3</dt><dd>右下メニューを整理。よく使う操作（新しいタブ・複製・URLコピー・ブックマーク）を大きなボタンにまとめ、軽量/互換モードを横並びの切り替えに変更。メニュー全体が小さくなり、スクロールなしで操作できるように</dd>
 <dt>v4.0.2</dt><dd>オープニングに効果音を追加（/_nx/opening.mp3 として配信、起動時の「TAP TO START」のタップで再生開始。軽量モード・オープニング省略時は鳴らさない）</dd>
 <dt>v3.8.1</dt><dd>Foamia Chat 8.3.27をシェルのタブとして統合（iframe不使用・タブバーとメニューバーは常時表示）。コミュニティ導線をFoamia Chatへ統合し、旧コミュニティURLは同意入口へ転送（チャットデータは維持）。foamia-aiへの全通信（HTTP / WebSocket / AI / 制御API / アカウント）を/_nx/foamia-api中継へ集約。Foamiaのメニュー項目をシェルのメニューへ統合し、Foamia側メニューバーはNexora経由の表示では出さない</dd>
