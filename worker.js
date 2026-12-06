@@ -6118,3 +6118,13 @@ navigator.serviceWorker.register(${JSON.stringify(P_SW)},{scope:'/'}).then(funct
 </body>
 </html>`;
 }
+
+/* 旧ChatRoom（Durable Object）の互換スタブ。
+   Cloudflare側に旧ChatRoomのオブジェクトが残っているため、クラスをエクスポートしておかないとデプロイが拒否される（code 10064）。
+   中身は空で、呼ばれても何もしない。保存済みデータは削除されない。 */
+export class ChatRoom {
+  constructor(state, env) {}
+  async fetch() {
+    return new Response("gone", { status: 410 });
+  }
+}
