@@ -3231,9 +3231,16 @@ function communityInviteHtml() {
     '<details id="nxp"><summary>baff.gg コミュニティ</summary><div class="nxp-card">' +
     '<b>Nexora コミュニティへの入り方</b><ol>' +
     '<li>下の「招待ページを開く」を押す</li>' +
-    '<li>baff.gg にログインする（初めての人はアカウントを作る）</li>' +
-    '<li>招待ページの参加ボタンを押す</li>' +
-    '<li>チャット画面が開いたら参加完了</li>' +
+    '<li>「Create an account to join」を押す</li>' +
+    '<li>次の項目を入力して、Bot認証を済ませる<br>' +
+    '・Email：自分のアドレスの方がいいけど別に何でもいい<br>' +
+    '・Display name：みんなに表示される名前<br>' +
+    '・Username：好きな文字列（使われているものは不可）<br>' +
+    '・Password：自分で決める（他で使っていないもの）<br>' +
+    '・誕生日</li>' +
+    '<li>次の画面で「Accept invite」を押す</li>' +
+    '<li>メール送信の案内が出たら「Not now」を押す</li>' +
+    '<li>これで参加完了</li>' +
     '</ol><a href="' + COMMUNITY_INVITE_URL + '" target="_blank" rel="noopener">招待ページを開く</a>' +
     '</div></details>';
 }
@@ -6081,7 +6088,7 @@ ${framed ? "" : DEBUG_UI_HTML}
 </dl>
 <h3>2026年11月</h3>
 <dl>
-<dt>v4.0.7</dt><dd>クイックリンクをYouTube・TikTok・Yahoo!・Scratch・Note・Bluesky・Reddit・mixiにした。ホームにbaff.ggコミュニティの招待リンクを追加した（期限が切れたら自動で隠れる）。</dd>
+<dt>v4.0.7</dt><dd>クイックリンクをYouTube・TikTok・Yahoo!・Scratch・Note・Bluesky・Reddit・mixiにした。ホームにbaff.ggコミュニティの招待リンクを追加した。</dd>
 <dt>v4.0.6</dt><dd>クイックリンクを入れ替えた。ログインが必要で動かなかったX・Instagram・Discord・Spotify・Googleをやめて、DuckDuckGo・Bing・Wikipedia・ニコニコ・Twitchにした。</dd>
 <dt>v4.0.5</dt><dd>ホーム画面を作り直した。クイックリンクはYouTubeやTikTokなどのアイコンにして、Unblocked Linksはタップして開く形にした。taikowebとまんがrawはUnblocked Linksの中に移した。</dd>
 <dt>v4.0.4</dt><dd>ホーム画面を縮めて、スマホでもスクロールしなくて済むようにした。ブックマークと最近開いたサイトは、横にスクロールする1行にした。</dd>
