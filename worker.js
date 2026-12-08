@@ -21,8 +21,8 @@
 
 /* ============================== 設定 ============================== */
 
-const NEXORA_VERSION = "4.0.7";
-const NX_CACHE_NAME = "nexora-static-v4.0.7";
+const NEXORA_VERSION = "4.0.8";
+const NX_CACHE_NAME = "nexora-static-v4.0.8";
 
 // URL の難読化に使うキー。好きな文字列に変えてよい（変えると、保存済みのブックマークや履歴のURLは開けなくなる）
 // ※これは「見た目を読めなくする」ための難読化で、暗号ではない。クライアントに配る JS にも含まれる
@@ -41,8 +41,8 @@ const RW_PREFIX = "/~/";
 const P_RWJS = ROUTE + "/rw.js";
 const P_OPENING_SOUND = ROUTE + "/opening.mp3"; // オープニング効果音（自作・約4.4秒）
 const P_ICON = ROUTE + "/ico"; // ホームのクイックリンク用アイコン（許可リストのドメインのみ）
-const COMMUNITY_INVITE_URL = "https://baff.gg/invite/vE8JbrcU"; // baff.ggコミュニティの招待リンク（30日間有効）。空にすると表示しない
-const COMMUNITY_INVITE_EXPIRES = "2027-01-05T00:00:00+09:00"; // この日時を過ぎると、ホームの招待リンクは自動で隠れる
+const COMMUNITY_INVITE_URL = "https://baff.gg/invite/rDtatJMQ"; // 空にすると表示しない
+const COMMUNITY_INVITE_EXPIRES = ""; // 空 = 無期限
 
 // 旧Community URLは、既存ブックマーク互換のためFoamia同意入口へ転送するだけ。
 // 旧ChatRoom・投稿・メディアAPI・保存処理は削除済み。
@@ -3219,7 +3219,23 @@ function communityInviteHtml() {
   if (!COMMUNITY_INVITE_URL) return "";
   const exp = Date.parse(COMMUNITY_INVITE_EXPIRES);
   if (exp && Date.now() > exp) return "";
-  return '<a class="nx-inv" href="' + COMMUNITY_INVITE_URL + '" target="_blank" rel="noopener"><i></i><span>baff.gg コミュニティに参加</span><em>\u2197</em></a>';
+  const css =
+    "#nxp{position:fixed;right:12px;bottom:calc(30px + env(safe-area-inset-bottom,0px));z-index:100000;text-align:left;opacity:0;transform:translate(24px,24px);pointer-events:none;transition:opacity .6s ease .6s,transform .7s cubic-bezier(.22,1,.36,1) .6s}" +
+    ".c.nx-home-ready~#nxp{opacity:1;transform:none;pointer-events:auto}" +
+    "#nxp summary{list-style:none;cursor:pointer;padding:12px 18px;border-radius:50px;font-size:.82rem;font-weight:700;color:#fff;background:linear-gradient(135deg,#5865f2,#764ba2);box-shadow:0 8px 24px rgba(88,101,242,.45);user-select:none;-webkit-user-select:none}" +
+    "#nxp summary::-webkit-details-marker{display:none}" +
+    "#nxp .nxp-card{position:absolute;right:0;bottom:calc(100% + 10px);width:min(84vw,310px);max-height:60vh;overflow:auto;padding:16px;border-radius:16px;background:rgba(14,12,38,.97);border:1px solid rgba(140,150,255,.38);box-shadow:0 18px 50px rgba(0,0,0,.5);font-size:.82rem;line-height:1.6;color:#dcdaf2}" +
+    "#nxp ol{margin:8px 0 14px 18px}#nxp li{margin-bottom:6px}" +
+    "#nxp a{display:block;padding:11px;border-radius:11px;text-align:center;font-weight:700;text-decoration:none;color:#fff;background:#5865f2}";
+  return '<style>' + css + '</style>' +
+    '<details id="nxp"><summary>baff.gg コミュニティ</summary><div class="nxp-card">' +
+    '<b>Nexora コミュニティへの入り方</b><ol>' +
+    '<li>下の「招待ページを開く」を押す</li>' +
+    '<li>baff.gg にログインする（初めての人はアカウントを作る）</li>' +
+    '<li>招待ページの参加ボタンを押す</li>' +
+    '<li>チャット画面が開いたら参加完了</li>' +
+    '</ol><a href="' + COMMUNITY_INVITE_URL + '" target="_blank" rel="noopener">招待ページを開く</a>' +
+    '</div></details>';
 }
 async function iconResponse(url) {
   const d = String(url.searchParams.get("d") || "").toLowerCase();
@@ -6041,7 +6057,6 @@ ${framed ? "" : DEBUG_UI_HTML}
 <a class="qi" href="${link("https://www.reddit.com/")}" style="--c:#ff4500"><span class="qi-ic"><b>R</b><img src="${P_ICON}?d=reddit.com" alt="" loading="lazy" decoding="async" onload="this.parentNode.classList.add('ok')" onerror="this.remove()"></span><span class="qi-n">Reddit</span></a>
 <a class="qi" href="${link("https://mixi.social/")}" style="--c:#ffb300"><span class="qi-ic"><b>m</b><img src="${P_ICON}?d=mixi.social" alt="" loading="lazy" decoding="async" onload="this.parentNode.classList.add('ok')" onerror="this.remove()"></span><span class="qi-n">mixi</span></a>
 </div>
-${communityInviteHtml()}
 <div class="rec" id="bm" style="display:none"><h2>ブックマーク</h2><ul id="bml"></ul></div>
 <div class="rec" id="hist" style="display:none">
 <p style="text-align:center"><button id="hbtn" type="button" style="background:none;border:1px solid rgba(255,255,255,.2);color:#a0a0c0;border-radius:50px;padding:8px 18px;font-size:.85rem;cursor:pointer">最近開いたサイトを表示</button></p>
@@ -6060,6 +6075,10 @@ ${communityInviteHtml()}
 </div></details>
 <details class="nx-log"><summary>アップデートログ</summary>
 <div class="nx-log-body">
+<h3>2026年12月</h3>
+<dl>
+<dt>v4.0.8</dt><dd>baff.ggコミュニティの招待を右下のボタンにして、参加の手順を表示するようにした。</dd>
+</dl>
 <h3>2026年11月</h3>
 <dl>
 <dt>v4.0.7</dt><dd>クイックリンクをYouTube・TikTok・Yahoo!・Scratch・Note・Bluesky・Reddit・mixiにした。ホームにbaff.ggコミュニティの招待リンクを追加した（期限が切れたら自動で隠れる）。</dd>
@@ -6126,6 +6145,7 @@ ${communityInviteHtml()}
 <p class="h" style="margin-top:6px"><button id="nx-lite" type="button" style="background:none;border:1px solid rgba(255,255,255,.18);color:#9a9ab6;border-radius:50px;padding:6px 14px;font-size:.78rem;cursor:pointer"></button></p>
 </div>
 <div style="position:fixed;bottom:8px;right:8px;left:8px;font-size:.75rem;color:#585870;z-index:99999">made by wakame</div>
+${communityInviteHtml()}
 <script>
 /* animated hex background (vanilla JS / canvas): hex grid + ripples (auto + tap) */
 (function(){
