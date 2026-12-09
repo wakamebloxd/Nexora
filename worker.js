@@ -21,8 +21,8 @@
 
 /* ============================== 設定 ============================== */
 
-const NEXORA_VERSION = "4.0.11";
-const NX_CACHE_NAME = "nexora-static-v4.0.11";
+const NEXORA_VERSION = "4.0.9";
+const NX_CACHE_NAME = "nexora-static-v4.0.9";
 
 // URL の難読化に使うキー。好きな文字列に変えてよい（変えると、保存済みのブックマークや履歴のURLは開けなくなる）
 // ※これは「見た目を読めなくする」ための難読化で、暗号ではない。クライアントに配る JS にも含まれる
@@ -648,6 +648,7 @@ function nxShouldCache(req, url, isNav, clientUrl) {
   if (!req || (req.method !== "GET" && req.method !== "HEAD") || isNav) return false;
   // X/Twitter のクライアント JS と YouTube の videoplayback はキャッシュしない
   if (/(^|\.)twimg\.com$/i.test(url.hostname) && /\/responsive-web\/client-web\//.test(url.pathname)) return false;
+  if (/(^|\.)googlevideo\.com$/i.test(url.hostname) && /\/videoplayback/.test(url.pathname)) return false;
   // Credentialed resources must never be shared through the global static cache.
   // This avoids breaking sites whose JS/CSS/JSON varies by login or cookie state.
   try {
@@ -715,8 +716,6 @@ async function navDispatch(e) {
 }
 /* ページが生の外部URLを直接取りに来た場合 */
 async function crossOrigin(e, req) {
-  var u;
-  try { u = new URL(req.url); } catch (err) { return proxy(e, req.url); }
   var rc = await rwCtx(e);
   if (rc) return rwRedirect(req, req.url);
   return proxy(e, req.url);
@@ -1256,20 +1255,7 @@ function init(win) {
   }
 
   /* 文字列 URL → ナビゲーション用（プロキシ経由）の URL。対象外のものはそのまま返す */
-  function ytEmbedUrl(u) {
-    try {
-      var r = new URL(String(u), baseHref());
-      if (!/(^|\.)youtube\.com$/i.test(r.hostname)) return null;
-      if (r.pathname !== "/watch") return null;
-      var v = r.searchParams.get("v");
-      if (!v || !/^[\w-]{11}$/.test(v)) return null;
-      return "https://www.youtube-nocookie.com/embed/" + v + "?autoplay=1&rel=0";
-    } catch (e) { return null; }
-  }
-
   function toWrapped(u) {
-    var e = ytEmbedUrl(u);
-    if (e) return wrap(e);
     var s = String(u);
     if (s.indexOf(WRAP_HEAD) === 0) return s;
     var t = s.trim();
@@ -1689,8 +1675,6 @@ function init(win) {
     var OFetch = win.fetch;
     if (OFetch) {
       win.fetch = function (input, init) {
-        try {
-        } catch (e) { /* ignore */ }
         try {
           if (init && (init.mode === "same-origin" || init.mode === "navigate")) {
             var tu = (typeof input === "string") ? input : (input && input.url);
@@ -3897,8 +3881,6 @@ try{
   window.fetch=function(input,init){
     var self=this;
     try{
-    }catch(e){}
-    try{
       if(typeof input==="string")return oFetch.call(self,toProxied(input),init);
       if(input&&typeof input.url==="string"){
         var nu=toProxied(input.url);
@@ -3913,9 +3895,7 @@ try{
 try{
   var oOpenX=XMLHttpRequest.prototype.open;
   XMLHttpRequest.prototype.open=function(method,url){
-    try{
-      if(url!==undefined&&url!==null)arguments[1]=toProxied(String(url));
-    }catch(e){}
+    try{if(url!==undefined&&url!==null)arguments[1]=toProxied(String(url))}catch(e){}
     return oOpenX.apply(this,arguments);
   };
 }catch(e){}
@@ -6098,7 +6078,7 @@ ${framed ? "" : DEBUG_UI_HTML}
 <a class="qi" href="${link("https://note.com/")}" style="--c:#41c9b4"><span class="qi-ic"><b>N</b><img src="${P_ICON}?d=note.com" alt="" loading="lazy" decoding="async" onload="this.parentNode.classList.add('ok')" onerror="this.remove()"></span><span class="qi-n">Note</span></a>
 <a class="qi" href="${link("https://bsky.app/")}" style="--c:#1185fe"><span class="qi-ic"><b>B</b><img src="${P_ICON}?d=bsky.app" alt="" loading="lazy" decoding="async" onload="this.parentNode.classList.add('ok')" onerror="this.remove()"></span><span class="qi-n">Bluesky</span></a>
 <a class="qi" href="${link("https://www.reddit.com/")}" style="--c:#ff4500"><span class="qi-ic"><b>R</b><img src="${P_ICON}?d=reddit.com" alt="" loading="lazy" decoding="async" onload="this.parentNode.classList.add('ok')" onerror="this.remove()"></span><span class="qi-n">Reddit</span></a>
-<a class="qi" href="${link("https://mixi.social/")}" style="--c:#ffb300"><span class="qi-ic"><b>m</b><img src="${P_ICON}?d=mixi.social" alt="" loading="lazy" decoding="async" onload="this.parentNode.classList.add('ok')" onerror="this.remove()"></span><span class="qi-n">mixi</span></a>
+<a class="qi" href="${link("https://x.com/")}" style="--c:#ffb300"><span class="qi-ic"><b>m</b><img src="${P_ICON}?d=x.com" alt="" loading="lazy" decoding="async" onload="this.parentNode.classList.add('ok')" onerror="this.remove()"></span><span class="qi-n">X</span></a>
 </div>
 <div class="rec" id="bm" style="display:none"><h2>ブックマーク</h2><ul id="bml"></ul></div>
 <div class="rec" id="hist" style="display:none">
