@@ -21,8 +21,8 @@
 
 /* ============================== 設定 ============================== */
 
-const NEXORA_VERSION = "4.0.8";
-const NX_CACHE_NAME = "nexora-static-v4.0.8";
+const NEXORA_VERSION = "4.0.9";
+const NX_CACHE_NAME = "nexora-static-v4.0.9";
 
 // URL の難読化に使うキー。好きな文字列に変えてよい（変えると、保存済みのブックマークや履歴のURLは開けなくなる）
 // ※これは「見た目を読めなくする」ための難読化で、暗号ではない。クライアントに配る JS にも含まれる
@@ -431,8 +431,16 @@ function nxIsNextRuntimeScript(url) {
 }
 function nxIsTwitterRuntimeScript(url) {
   try {
-    var p = new URL(url).pathname;
-    return /\/responsive-web\/client-web\/(?:main|bundle\.LoggedInMain|bundle\.AppShell|bundle\.Routes|bundle\.Settings|shared~)[^/]*\.js$/i.test(p);
+    var u = new URL(url);
+    if (!/(^|\.)twimg\.com$/i.test(u.hostname)) return false;
+    return /\/responsive-web\/client-web\//.test(u.pathname);
+  } catch (e) { return false; }
+}
+function nxIsYouTubeRuntimeScript(url) {
+  try {
+    var u = new URL(url);
+    if (!/(^|\.)(youtube\.com|youtube-nocookie\.com|ytimg\.com)$/i.test(u.hostname)) return false;
+    return /\/s\/player\//.test(u.pathname) || /\/s\/desktop\//.test(u.pathname) || /\/yts\/jsbin\//.test(u.pathname);
   } catch (e) { return false; }
 }
 function nxLooksLikeHtml(bytes) { try { var n = Math.min(bytes.length, 512); var t = DEC.decode(bytes.slice(0, n)).replace(/^\uFEFF/, "").trimStart().toLowerCase(); return t.indexOf("<!doctype html") === 0 || t.indexOf("<html") === 0 || t.indexOf("<head") === 0 || t.indexOf("<body") === 0; } catch (e) { return false; } }
@@ -638,6 +646,9 @@ self.addEventListener("message", function (e) {
 
 function nxShouldCache(req, url, isNav, clientUrl) {
   if (!req || (req.method !== "GET" && req.method !== "HEAD") || isNav) return false;
+  // X/Twitter のクライアント JS と YouTube の videoplayback はキャッシュしない
+  if (/(^|\.)twimg\.com$/i.test(url.hostname) && /\/responsive-web\/client-web\//.test(url.pathname)) return false;
+  if (/(^|\.)googlevideo\.com$/i.test(url.hostname) && /\/videoplayback/.test(url.pathname)) return false;
   // Credentialed resources must never be shared through the global static cache.
   // This avoids breaking sites whose JS/CSS/JSON varies by login or cookie state.
   try {
@@ -1106,14 +1117,15 @@ async function buildResponse(e, req, r, url, isNav) {
       if (nxIsNextAsset(url) && nxLooksLikeHtml(new Uint8Array(buf))) {
         return nxAssetFailureResponse(status >= 400 ? status : 404, "js", url);
       }
-      /* Next.js コアランタイムは原文のまま返す。
-       * 特に main.js の HeadManager/updateHead はブラウザ標準の
-       * location 等の意味に依存するため、識別子変換の対象から外す。 */
-      if (nxIsNextRuntimeScript(url) || nxIsTwitterRuntimeScript(url)) {
+      /* Next.js / X / YouTube のコアランタイムは原文のまま返す。
+       * これらは巨大な minify バンドルで、location/postMessage の識別子変換を
+       * 通すと構文が壊れ、SPA 全体が停止する（X の t.state エラー、YouTube の
+       * プレイヤー初期化失敗が実例）。 */
+      if (nxIsNextRuntimeScript(url) || nxIsTwitterRuntimeScript(url) || nxIsYouTubeRuntimeScript(url)) {
         return new Response(buf, { status: status, statusText: st, headers: h });
       }
       var host = "";
-      try { host = new URL(url).hostname; } catch (e) { /* ignore */ }
+      try { host = new URL(url).hostname; } catch (err) { /* ignore */ }
       var out = nxRewriteJs(DEC.decode(buf), {
         noPostMessage: /(^|\.)(x|twitter)\.com$/i.test(host) || /(^|\.)twimg\.com$/i.test(host)
       });
