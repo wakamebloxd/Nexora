@@ -21,8 +21,8 @@
 
 /* ============================== 設定 ============================== */
 
-const NEXORA_VERSION = "4.0.9";
-const NX_CACHE_NAME = "nexora-static-v4.0.9";
+const NEXORA_VERSION = "4.0.11";
+const NX_CACHE_NAME = "nexora-static-v4.0.11";
 
 // URL の難読化に使うキー。好きな文字列に変えてよい（変えると、保存済みのブックマークや履歴のURLは開けなくなる）
 // ※これは「見た目を読めなくする」ための難読化で、暗号ではない。クライアントに配る JS にも含まれる
@@ -648,7 +648,6 @@ function nxShouldCache(req, url, isNav, clientUrl) {
   if (!req || (req.method !== "GET" && req.method !== "HEAD") || isNav) return false;
   // X/Twitter のクライアント JS と YouTube の videoplayback はキャッシュしない
   if (/(^|\.)twimg\.com$/i.test(url.hostname) && /\/responsive-web\/client-web\//.test(url.pathname)) return false;
-  if (/(^|\.)googlevideo\.com$/i.test(url.hostname) && /\/videoplayback/.test(url.pathname)) return false;
   // Credentialed resources must never be shared through the global static cache.
   // This avoids breaking sites whose JS/CSS/JSON varies by login or cookie state.
   try {
@@ -718,7 +717,6 @@ async function navDispatch(e) {
 async function crossOrigin(e, req) {
   var u;
   try { u = new URL(req.url); } catch (err) { return proxy(e, req.url); }
-  if (/(^|\.)googlevideo\.com$/i.test(u.hostname) && /\/videoplayback/.test(u.pathname)) return fetch(req);
   var rc = await rwCtx(e);
   if (rc) return rwRedirect(req, req.url);
   return proxy(e, req.url);
@@ -727,8 +725,6 @@ async function crossOrigin(e, req) {
 self.addEventListener("fetch", function (e) {
   var req = e.request, u;
   try { u = new URL(req.url); } catch (err) { return; }
-  // googlevideo の videoplayback は SW で横取りせず、ブラウザから直接取得する。
-  if (/(^|\.)googlevideo\.com$/i.test(u.hostname) && /\/videoplayback/.test(u.pathname)) return;
   if (u.origin === ORIGIN) {
     var p = u.pathname;
     if (p.indexOf("/_nx/") === 0 || p === "/" || p === "/favicon.ico") return; // 自前の資産はそのまま
@@ -1259,17 +1255,22 @@ function init(win) {
     } catch (e) { return null; }
   }
 
-  function isGoogleVideo(u) {
+  /* 文字列 URL → ナビゲーション用（プロキシ経由）の URL。対象外のものはそのまま返す */
+  function ytEmbedUrl(u) {
     try {
       var r = new URL(String(u), baseHref());
-      return /(^|\.)googlevideo\.com$/i.test(r.hostname) && /\/videoplayback/.test(r.pathname);
-    } catch (e) { return false; }
+      if (!/(^|\.)youtube\.com$/i.test(r.hostname)) return null;
+      if (r.pathname !== "/watch") return null;
+      var v = r.searchParams.get("v");
+      if (!v || !/^[\w-]{11}$/.test(v)) return null;
+      return "https://www.youtube-nocookie.com/embed/" + v + "?autoplay=1&rel=0";
+    } catch (e) { return null; }
   }
 
-  /* 文字列 URL → ナビゲーション用（プロキシ経由）の URL。対象外のものはそのまま返す */
   function toWrapped(u) {
+    var e = ytEmbedUrl(u);
+    if (e) return wrap(e);
     var s = String(u);
-    if (isGoogleVideo(s)) return s;
     if (s.indexOf(WRAP_HEAD) === 0) return s;
     var t = s.trim();
     if (/^javascript:/i.test(t)) { var o = nxRewriteJs(t); return o === null ? s : o; }
@@ -1689,8 +1690,6 @@ function init(win) {
     if (OFetch) {
       win.fetch = function (input, init) {
         try {
-          var tu = (typeof input === "string") ? input : (input && input.url);
-          if (tu && isGoogleVideo(tu)) return OFetch.call(this, input, init);
         } catch (e) { /* ignore */ }
         try {
           if (init && (init.mode === "same-origin" || init.mode === "navigate")) {
@@ -3898,8 +3897,6 @@ try{
   window.fetch=function(input,init){
     var self=this;
     try{
-      var gu=(typeof input==="string")?input:(input&&input.url);
-      if(gu&&isGoogleVideo(gu))return oFetch.call(self,input,init);
     }catch(e){}
     try{
       if(typeof input==="string")return oFetch.call(self,toProxied(input),init);
@@ -3917,7 +3914,6 @@ try{
   var oOpenX=XMLHttpRequest.prototype.open;
   XMLHttpRequest.prototype.open=function(method,url){
     try{
-      if(url!==undefined&&url!==null&&isGoogleVideo(String(url))) return oOpenX.apply(this,arguments);
       if(url!==undefined&&url!==null)arguments[1]=toProxied(String(url));
     }catch(e){}
     return oOpenX.apply(this,arguments);
