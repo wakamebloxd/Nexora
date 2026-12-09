@@ -716,6 +716,9 @@ async function navDispatch(e) {
 }
 /* ページが生の外部URLを直接取りに来た場合 */
 async function crossOrigin(e, req) {
+  var u;
+  try { u = new URL(req.url); } catch (err) { return proxy(e, req.url); }
+  if (/(^|\.)googlevideo\.com$/i.test(u.hostname) && /\/videoplayback/.test(u.pathname)) return fetch(req);
   var rc = await rwCtx(e);
   if (rc) return rwRedirect(req, req.url);
   return proxy(e, req.url);
@@ -724,6 +727,8 @@ async function crossOrigin(e, req) {
 self.addEventListener("fetch", function (e) {
   var req = e.request, u;
   try { u = new URL(req.url); } catch (err) { return; }
+  // googlevideo の videoplayback は SW で横取りせず、ブラウザから直接取得する。
+  if (/(^|\.)googlevideo\.com$/i.test(u.hostname) && /\/videoplayback/.test(u.pathname)) return;
   if (u.origin === ORIGIN) {
     var p = u.pathname;
     if (p.indexOf("/_nx/") === 0 || p === "/" || p === "/favicon.ico") return; // 自前の資産はそのまま
@@ -1254,9 +1259,17 @@ function init(win) {
     } catch (e) { return null; }
   }
 
+  function isGoogleVideo(u) {
+    try {
+      var r = new URL(String(u), baseHref());
+      return /(^|\.)googlevideo\.com$/i.test(r.hostname) && /\/videoplayback/.test(r.pathname);
+    } catch (e) { return false; }
+  }
+
   /* 文字列 URL → ナビゲーション用（プロキシ経由）の URL。対象外のものはそのまま返す */
   function toWrapped(u) {
     var s = String(u);
+    if (isGoogleVideo(s)) return s;
     if (s.indexOf(WRAP_HEAD) === 0) return s;
     var t = s.trim();
     if (/^javascript:/i.test(t)) { var o = nxRewriteJs(t); return o === null ? s : o; }
@@ -1675,6 +1688,10 @@ function init(win) {
     var OFetch = win.fetch;
     if (OFetch) {
       win.fetch = function (input, init) {
+        try {
+          var tu = (typeof input === "string") ? input : (input && input.url);
+          if (tu && isGoogleVideo(tu)) return OFetch.call(this, input, init);
+        } catch (e) { /* ignore */ }
         try {
           if (init && (init.mode === "same-origin" || init.mode === "navigate")) {
             var tu = (typeof input === "string") ? input : (input && input.url);
@@ -3881,6 +3898,10 @@ try{
   window.fetch=function(input,init){
     var self=this;
     try{
+      var gu=(typeof input==="string")?input:(input&&input.url);
+      if(gu&&isGoogleVideo(gu))return oFetch.call(self,input,init);
+    }catch(e){}
+    try{
       if(typeof input==="string")return oFetch.call(self,toProxied(input),init);
       if(input&&typeof input.url==="string"){
         var nu=toProxied(input.url);
@@ -3895,7 +3916,10 @@ try{
 try{
   var oOpenX=XMLHttpRequest.prototype.open;
   XMLHttpRequest.prototype.open=function(method,url){
-    try{if(url!==undefined&&url!==null)arguments[1]=toProxied(String(url))}catch(e){}
+    try{
+      if(url!==undefined&&url!==null&&isGoogleVideo(String(url))) return oOpenX.apply(this,arguments);
+      if(url!==undefined&&url!==null)arguments[1]=toProxied(String(url));
+    }catch(e){}
     return oOpenX.apply(this,arguments);
   };
 }catch(e){}
