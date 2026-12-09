@@ -6078,7 +6078,7 @@ ${framed ? "" : DEBUG_UI_HTML}
 <a class="qi" href="${link("https://note.com/")}" style="--c:#41c9b4"><span class="qi-ic"><b>N</b><img src="${P_ICON}?d=note.com" alt="" loading="lazy" decoding="async" onload="this.parentNode.classList.add('ok')" onerror="this.remove()"></span><span class="qi-n">Note</span></a>
 <a class="qi" href="${link("https://bsky.app/")}" style="--c:#1185fe"><span class="qi-ic"><b>B</b><img src="${P_ICON}?d=bsky.app" alt="" loading="lazy" decoding="async" onload="this.parentNode.classList.add('ok')" onerror="this.remove()"></span><span class="qi-n">Bluesky</span></a>
 <a class="qi" href="${link("https://www.reddit.com/")}" style="--c:#ff4500"><span class="qi-ic"><b>R</b><img src="${P_ICON}?d=reddit.com" alt="" loading="lazy" decoding="async" onload="this.parentNode.classList.add('ok')" onerror="this.remove()"></span><span class="qi-n">Reddit</span></a>
-<a class="qi" href="${link("https://x.com/")}" style="--c:#ffb300"><span class="qi-ic"><b>m</b><img src="${P_ICON}?d=x.com" alt="" loading="lazy" decoding="async" onload="this.parentNode.classList.add('ok')" onerror="this.remove()"></span><span class="qi-n">X</span></a>
+<a class="qi" href="${link("https://mixi.social/")}" style="--c:#ffb300"><span class="qi-ic"><b>m</b><img src="${P_ICON}?d=mixi.social" alt="" loading="lazy" decoding="async" onload="this.parentNode.classList.add('ok')" onerror="this.remove()"></span><span class="qi-n">mixi</span></a>
 </div>
 <div class="rec" id="bm" style="display:none"><h2>ブックマーク</h2><ul id="bml"></ul></div>
 <div class="rec" id="hist" style="display:none">
